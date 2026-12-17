@@ -19,3 +19,6 @@ jobs:
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
       - run: npm run build
+
+      - name: Packing regression tests
+        run: node --experimental-strip-types --test tests/kilnPacking.test.mjs
