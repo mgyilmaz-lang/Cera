@@ -337,7 +337,7 @@ function App() {
     type ShelfPlan = { level:number; heightUsed:number; recommendedSpacing:number; placements:Placement[]; utilization:number; emptyArea:number; filledArea:number };
     type LoadPlan = { name:string; shelves:ShelfPlan[]; placedCount:number; unplaced:number; utilization:number; totalLevels:number; recommendedSpacing:number; safety:number; emptyArea:number; shelfDiameter:number; gap:number; counts:Record<string,number>; totalPieces:number; mixedShelfCount:number };
 
-    const shelfDiameter = Math.min(Math.max(100, shelfSize), Math.max(100, kiln.shelfDiameter), Math.max(100, kiln.diameter-kilnEdgeClearance*2));
+    const shelfDiameter = Math.max(0, Math.min(shelfSize, kiln.shelfDiameter, kiln.diameter-kilnEdgeClearance*2));
     const R=shelfDiameter/2;
     const clearance=8;
     const usableHeight=Math.max(0,kiln.height-baseClearance-topClearance);
@@ -430,8 +430,8 @@ function App() {
 
           const candidates=new Set<string>();
           const addCandidate=(x:number,y:number)=>{
-            const sx=Math.round(x/scanStep)*scanStep;
-            const sy=Math.round(y/scanStep)*scanStep;
+            const sx=x;
+            const sy=y;
             if(sx>=0&&sy>=0&&sx+o.w<=shelfDiameter&&sy+o.h<=shelfDiameter) candidates.add(sx+'|'+sy);
           };
 
@@ -493,16 +493,16 @@ function App() {
         let placed=false;
         for(const shelf of shelves){
           const newHeight=Math.max(shelf.heightUsed,item.vertical);
-          const total=shelves.reduce((sum,s)=>sum+(s===shelf?newHeight:s.heightUsed),0)+Math.max(0,shelves.length-1)*gap;
+          const total=shelves.reduce((sum,s,i)=>{const h=s===shelf?newHeight:s.heightUsed; return sum+(i===shelves.length-1?h:Math.max(gap,h+10));},0);
           if(total + shelves.length*shelfThickness > usableHeight) continue;
           if(tryPlace(shelf,item)){placed=true;break;}
         }
         if(placed) continue;
 
-        const total=shelves.reduce((sum,s)=>sum+s.heightUsed,0)+item.vertical+shelves.length*gap;
+        const total=shelves.reduce((sum,s)=>sum+Math.max(gap,s.heightUsed+10),0)+item.vertical;
         if(total + (shelves.length+1)*shelfThickness > usableHeight) continue;
 
-        const shelf:ShelfPlan={level:shelves.length+1,heightUsed:item.vertical,recommendedSpacing:item.vertical+gap,placements:[],utilization:0,emptyArea:0,filledArea:0};
+        const shelf:ShelfPlan={level:shelves.length+1,heightUsed:item.vertical,recommendedSpacing:Math.max(gap,item.vertical+10),placements:[],utilization:0,emptyArea:0,filledArea:0};
         if(tryPlace(shelf,item)) shelves.push(shelf);
       }
 
@@ -551,7 +551,7 @@ function App() {
 
       shelves.forEach(repackShelf);
       shelves.forEach(s=>{
-        s.recommendedSpacing=s.heightUsed+gap;
+        s.recommendedSpacing=Math.max(gap,s.heightUsed+10);
         s.filledArea=s.placements.reduce((sum,p)=>sum+(isRect(p.shape)?p.w*p.h:Math.PI*(p.w/2)*(p.h/2)),0);
         s.emptyArea=Math.max(0,Math.PI*R*R-s.filledArea);
         s.utilization=Math.min(100,Math.round(s.filledArea/(Math.PI*R*R)*100));
@@ -649,11 +649,11 @@ function App() {
   }, [mixedPlan]);
 
 
-  const recommendedRackGap=mixedPlan?.gap||gapCandidates[0]||30;
-  const usableShelfDiameter=Math.min(Math.max(100,kiln.shelfDiameter),Math.max(100,kiln.diameter-kilnEdgeClearance*2));
-  const effectiveShelfDiameter=Math.min(Math.max(100,shelfSize),Math.max(100,usableShelfDiameter));
+  const recommendedRackGap=mixedPlan?.gap??gapCandidates[0]??30;
+  const usableShelfDiameter=Math.max(0,Math.min(kiln.shelfDiameter,kiln.diameter-kilnEdgeClearance*2));
+  const effectiveShelfDiameter=Math.max(0,Math.min(shelfSize,usableShelfDiameter));
   const shelfCountForGap=(gap:number)=>Math.max(0,Math.floor((Math.max(0,kiln.height-baseClearance-topClearance+gap))/Math.max(1,shelfThickness+gap)));
-  const recommendedShelfCount=mixedPlan?.totalLevels||shelfCountForGap(recommendedRackGap);
+  const recommendedShelfCount=mixedPlan?.totalLevels??shelfCountForGap(recommendedRackGap);
   const selectedShelfCount=shelfCountForGap(shelfGap);
 
   const rackGapOptions=useMemo(()=>{
